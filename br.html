@@ -1,0 +1,68 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Crate Clash Royale</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#17204a;color:#fff;font:16px system-ui,sans-serif;touch-action:none;user-select:none}
+canvas{width:100%;height:100%;display:block}
+button,input{font:600 16px system-ui;border:0;border-radius:12px;padding:10px 14px;background:#ffc933;color:#17204a}
+#menu{position:fixed;inset:0;background:#17204aee;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center}
+#menu input{width:120px;background:#fff;text-align:center}
+#info{position:fixed;top:8px;left:10px;right:10px;text-align:center;text-shadow:0 1px 3px #000;pointer-events:none;white-space:pre-line}
+#pad button{position:fixed;width:66px;height:66px;border-radius:50%;padding:0;opacity:.9}
+</style></head><body><canvas id="c"></canvas><div id="info"></div>
+<div id="pad" hidden><button id="fire" style="right:18px;bottom:90px">Fire</button><button id="jump" style="right:94px;bottom:24px">Jump</button><button id="duck" style="right:94px;bottom:156px">Crouch</button><button id="rel" style="right:18px;bottom:168px">Reload</button><button id="swap" style="right:170px;bottom:90px">Swap</button></div>
+<div id="menu"><h2>Crate Clash Royale</h2><div id="msg">Last one standing wins</div>
+<button id="solo">Training (vs bots)</button><button id="mk">Create room</button><div><input id="code" maxlength="4" inputmode="numeric" placeholder="Code"> <button id="join">Join</button></div>
+<label><input id="bots" type="checkbox" checked style="width:auto"> Fill with bots</label><button id="go" hidden>Start match</button><a href="/" style="color:#ffc933">Back to Crate Clash</a></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=i=>document.getElementById(i),T=THREE,ren=new T.WebGLRenderer({canvas:$('c')});ren.setPixelRatio(Math.min(devicePixelRatio,1.5));
+const sc=new T.Scene();sc.background=new T.Color('#8fd3ff');sc.fog=new T.Fog('#8fd3ff',40,100);
+const cam=new T.PerspectiveCamera(70,1,.1,200);sc.add(new T.HemisphereLight('#fff','#567',1));
+const fit=()=>{ren.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()};onresize=fit;fit();
+const mat=c=>new T.MeshLambertMaterial({color:c}),add=(g,c,x,y,z,par=sc)=>{const m=new T.Mesh(g,mat(c));m.position.set(x,y,z);par.add(m);return m},box=(w,h,d)=>new T.BoxGeometry(w,h,d);
+let ws,me=0,solo=false,on=false,built,houses=[],units={},loot={},st,my,pos={x:0,z:0},yaw=0,joy={x:0,y:0},firing=false,crouch=false,jy=0,vy=0,sent=0,feed='';
+const send=o=>ws&&ws.readyState==1&&ws.send(JSON.stringify(o));
+function connect(first){if(ws&&ws.readyState==1)return send(first);if(ws&&ws.readyState==0)return;$('msg').textContent='Connecting... (can take a minute)';
+ws=new WebSocket((location.protocol=='https:'?'wss://':'ws://')+location.host+'/br');ws.onopen=()=>send(first);ws.onmessage=e=>on_(JSON.parse(e.data));
+ws.onclose=()=>{$('msg').textContent='Disconnected';$('menu').style.display='flex';const token=sessionStorage.brToken;if(on&&token)setTimeout(()=>connect({t:'back',token}),1500);on=false}}
+const ring=add(new T.CylinderGeometry(1,1,12,64,1,true),'#b04bff',0,6,0);Object.assign(ring.material,{transparent:true,opacity:.3,side:T.DoubleSide});ring.visible=false;
+function build(m){if(built)sc.remove(built);built=new T.Group();sc.add(built);houses=m.houses;
+add(new T.CylinderGeometry(85,85,1,48),'#5aa9d6',0,-.8,0,built);add(box(118,1,118),'#6fbf5a',0,-.5,0,built);
+for(const r of[0,1])add(box(r?5:118,.05,r?118:5),'#777',0,.02+r*.01,0,built);
+for(const[x,z,w,d]of houses){add(box(w,3.5,d),'#e8d9b5',x,1.75,z,built);add(box(w+.6,.5,d+.6),'#c4502f',x,3.75,z,built);add(box(1.2,2,.1),'#5a3a22',x,1,z+d/2,built)}
+for(const[x,z]of m.trees){add(new T.CylinderGeometry(.2,.3,1.4,6),'#7a5230',x,.7,z,built);add(new T.ConeGeometry(1.2,2.8,8),'#2f7d3c',x,2.6,z,built)}
+for(const x of[-50,52])add(new T.ConeGeometry(9,7,10),'#5c9b4c',x,1,x,built);
+loot={};const col={rifle:'#333',shotgun:'#d9572b',med:'#fff',armor:'#3d7bff'};for(const l of m.loot)loot[l.i]=add(box(.6,.6,.6),col[l.k],l.x,.4,l.z,built)}
+function fighter(c){const g=new T.Group();add(box(.6,.7,.35),c,0,1.05,0,g);add(new T.SphereGeometry(.24,16,12),'#d8a47a',0,1.65,0,g);for(const k of[-.16,.16])add(box(.2,.7,.22),'#2b2f38',k,.35,0,g);add(box(.1,.12,.8),'#15171c',.3,1.1,.35,g);sc.add(g);return g}
+function on_(m){
+if(m.t=='you'){me=m.id;sessionStorage.brToken=m.token}
+else if(m.t=='error')$('msg').textContent=m.msg;
+else if(m.t=='lobby'){if(solo){solo=false;return send({t:'start',bots:7})}$('msg').textContent+=on?'':'';$('msg').textContent='Room '+m.code+' · Players: '+m.n;$('go').hidden=m.host!=me}
+else if(m.t=='start'){build(m);Object.values(units).forEach(u=>sc.remove(u));units={};my=null;on=true;crouch=false;window.guns=m.guns;$('menu').style.display='none';$('pad').hidden=false;feed=''}
+else if(m.t=='state'){st=m;ring.visible=true;ring.scale.set(m.zone,1,m.zone);
+for(const p of m.p){let u=units[p.id];if(!u){u=units[p.id]=fighter(p.id==me?'#0f9d9a':p.id<0?'#888':'#d64550');u.position.set(p.x,0,p.z)}u.userData=p;u.visible=p.h>0;
+if(p.id==me){if(!my||Math.hypot(p.x-pos.x,p.z-pos.z)>2)pos={x:p.x,z:p.z};my=p}}}
+else if(m.t=='taken'){if(loot[m.i])loot[m.i].visible=false}
+else if(m.t=='kill')feed=m.by+' eliminated '+m.who;
+else if(m.t=='shot'){const u=units[m.id];if(u){const f=add(new T.SphereGeometry(.12,8,6),'#fff23a',0,1.1,.85,u);setTimeout(()=>u.remove(f),60)}beep(m.id==me?300:150);if(m.hit==me)navigator.vibrate&&navigator.vibrate(40)}
+else if(m.t=='over'){on=false;ring.visible=false;$('pad').hidden=true;$('menu').style.display='flex';$('msg').textContent=(m.winner==me?'VICTORY! ':'Defeat. ')+'Eliminations: '+(my?my.k:0)}}
+let ac;function beep(f){if(!ac)return;const o=ac.createOscillator(),v=ac.createGain();o.type='square';o.frequency.value=f;v.gain.setValueAtTime(.05,ac.currentTime);v.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.09);o.connect(v);v.connect(ac.destination);o.start();o.stop(ac.currentTime+.1)}
+const begin=f=>{try{ac=ac||new AudioContext()}catch(e){}connect(f)};
+$('solo').onclick=()=>{solo=true;begin({t:'create'})};$('mk').onclick=()=>begin({t:'create'});$('join').onclick=()=>begin({t:'join',code:$('code').value});
+$('go').onclick=()=>send({t:'start',bots:$('bots').checked?7:0});
+$('fire').onpointerdown=e=>{firing=true;$('fire').setPointerCapture(e.pointerId);R={id:e.pointerId,x:e.clientX}};$('fire').onpointerup=$('fire').onpointercancel=()=>{firing=false;R=null};
+$('jump').onpointerdown=()=>{if(!jy)vy=5};$('duck').onpointerdown=()=>crouch=!crouch;$('rel').onpointerdown=()=>send({t:'reload'});
+$('swap').onpointerdown=()=>my&&send({t:'weapon',w:my.own[(my.own.indexOf(my.w)+1)%my.own.length]});
+let L,R;const turn=e=>{if(R&&e.pointerId==R.id){yaw-=(e.clientX-R.x)*.007;R.x=e.clientX}};$('fire').onpointermove=turn;
+$('c').onpointerdown=e=>{$('c').setPointerCapture(e.pointerId);if(e.clientX<innerWidth/2)L={id:e.pointerId,x:e.clientX,y:e.clientY};else R={id:e.pointerId,x:e.clientX}};
+$('c').onpointermove=e=>{turn(e);if(L&&e.pointerId==L.id){const k=v=>Math.max(-1,Math.min(1,v/45));joy={x:k(e.clientX-L.x),y:k(e.clientY-L.y)}}};
+$('c').onpointerup=$('c').onpointercancel=e=>{if(L&&e.pointerId==L.id){L=null;joy={x:0,y:0}}if(R&&e.pointerId==R.id)R=null};
+const wall=(x,z)=>Math.abs(x)>58||Math.abs(z)>58||houses.some(([a,b,w,d])=>Math.abs(x-a)<w/2+.5&&Math.abs(z-b)<d/2+.5);
+let last=0;function loop(n){const t=Math.min(.05,(n-last)/1000);last=n;
+if(on&&my){if(my.h>0){const sp=(crouch?3:7)*t,f=-joy.y,r=joy.x,s=Math.sin(yaw),c=Math.cos(yaw),x=pos.x+(s*f-c*r)*sp,z=pos.z+(c*f+s*r)*sp;if(!wall(x,pos.z))pos.x=x;if(!wall(pos.x,z))pos.z=z;
+vy-=14*t;jy=Math.max(0,jy+vy*t);if(n-sent>66){sent=n;send({t:'move',x:pos.x,z:pos.z,a:yaw,c:crouch});if(firing)send({t:'fire'})}}
+for(const u of Object.values(units)){const p=u.userData,own=p.id==me;u.position.x+=((own?pos.x:p.x)-u.position.x)*(own?1:.25);u.position.z+=((own?pos.z:p.z)-u.position.z)*(own?1:.25);u.position.y=own?jy:0;u.rotation.y=own?yaw:p.a;u.scale.y=(own?crouch:p.c)?.7:1}
+const s=Math.sin(yaw),c=Math.cos(yaw);let d=5;while(d>1.5&&wall(pos.x-s*d,pos.z-c*d))d-=.3;
+cam.position.set(pos.x-s*d-c*.8,2.8+jy,pos.z-c*d+s*.8);cam.lookAt(pos.x+s*6-c*.8,1.3+jy,pos.z+c*6+s*.8);
+$('info').textContent=`Alive ${st.alive} · Kills ${my.k} · ${st.time}s · Safe zone ${st.zone|0}m${Math.hypot(pos.x,pos.z)>st.zone?' · GET INSIDE!':''}\nHP ${my.h} · Armor ${my.armor} · ${guns[my.w]} ${my.rl?'reloading':my.ammo}\n+\n${my.h>0?feed:'You are out. Watching...'}`}else $('info').textContent='';
+ren.render(sc,cam);requestAnimationFrame(loop)}requestAnimationFrame(loop);
+</script></body></html>
