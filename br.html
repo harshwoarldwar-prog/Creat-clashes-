@@ -11,12 +11,13 @@ button,input{font:600 16px system-ui;border:0;border-radius:12px;padding:10px 14
 <div id="pad" hidden><button id="fire" style="right:18px;bottom:90px">Fire</button><button id="jump" style="right:94px;bottom:24px">Jump</button><button id="duck" style="right:94px;bottom:156px">Crouch</button><button id="rel" style="right:18px;bottom:168px">Reload</button><button id="swap" style="right:170px;bottom:90px">Swap</button></div>
 <div id="menu"><h2>Crate Clash Royale</h2><div id="msg">Last one standing wins</div>
 <button id="solo">Training (vs bots)</button><button id="mk">Create room</button><div><input id="code" maxlength="4" inputmode="numeric" placeholder="Code"> <button id="join">Join</button></div>
-<label><input id="bots" type="checkbox" checked style="width:auto"> Fill with bots</label><button id="go" hidden>Start match</button><a href="/" style="color:#ffc933">Back to Crate Clash</a></div>
+<label><input id="bots" type="checkbox" checked style="width:auto"> Fill with bots</label><button id="go" hidden>Start match</button><a href="/hero" style="color:#2fd8ff">Character and wardrobe</a><a href="/" style="color:#ffc933">Back to Crate Clash</a></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="/hero.js"></script>
 <script>
 const $=i=>document.getElementById(i),T=THREE,ren=new T.WebGLRenderer({canvas:$('c')});ren.setPixelRatio(Math.min(devicePixelRatio,1.5));
 const sc=new T.Scene();sc.background=new T.Color('#8fd3ff');sc.fog=new T.Fog('#8fd3ff',40,100);
-const cam=new T.PerspectiveCamera(70,1,.1,200);sc.add(new T.HemisphereLight('#fff','#567',1));
+const cam=new T.PerspectiveCamera(70,1,.1,200);sc.add(new T.HemisphereLight('#fff','#567',.9));const sun=new T.DirectionalLight('#fff',.6);sun.position.set(20,40,10);sc.add(sun);
 const fit=()=>{ren.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()};onresize=fit;fit();
 const mat=c=>new T.MeshLambertMaterial({color:c}),add=(g,c,x,y,z,par=sc)=>{const m=new T.Mesh(g,mat(c));m.position.set(x,y,z);par.add(m);return m},box=(w,h,d)=>new T.BoxGeometry(w,h,d);
 let ws,me=0,solo=false,on=false,built,houses=[],units={},loot={},st,my,pos={x:0,z:0},yaw=0,joy={x:0,y:0},firing=false,crouch=false,jy=0,vy=0,sent=0,feed='';
@@ -32,19 +33,20 @@ for(const[x,z,w,d]of houses){add(box(w,3.5,d),'#e8d9b5',x,1.75,z,built);add(box(
 for(const[x,z]of m.trees){add(new T.CylinderGeometry(.2,.3,1.4,6),'#7a5230',x,.7,z,built);add(new T.ConeGeometry(1.2,2.8,8),'#2f7d3c',x,2.6,z,built)}
 for(const x of[-50,52])add(new T.ConeGeometry(9,7,10),'#5c9b4c',x,1,x,built);
 loot={};const col={rifle:'#333',shotgun:'#d9572b',med:'#fff',armor:'#3d7bff'};for(const l of m.loot)loot[l.i]=add(box(.6,.6,.6),col[l.k],l.x,.4,l.z,built)}
-function fighter(c){const g=new T.Group();add(box(.6,.7,.35),c,0,1.05,0,g);add(new T.SphereGeometry(.24,16,12),'#d8a47a',0,1.65,0,g);for(const k of[-.16,.16])add(box(.2,.7,.22),'#2b2f38',k,.35,0,g);add(box(.1,.12,.8),'#15171c',.3,1.1,.35,g);sc.add(g);return g}
+const wallet=Hero.load();let won=false;
+function fighter(p){const own=p.id==me,g=Hero.make(own?wallet.look:{outfit:p.id<0?0:1,hair:2,head:0,pack:1},own?'#2fd8ff':p.id<0?'#aaaaaa':'#ff4466');sc.add(g);return g}
 function on_(m){
 if(m.t=='you'){me=m.id;sessionStorage.brToken=m.token}
 else if(m.t=='error')$('msg').textContent=m.msg;
 else if(m.t=='lobby'){if(solo){solo=false;return send({t:'start',bots:7})}$('msg').textContent+=on?'':'';$('msg').textContent='Room '+m.code+' · Players: '+m.n;$('go').hidden=m.host!=me}
-else if(m.t=='start'){build(m);Object.values(units).forEach(u=>sc.remove(u));units={};my=null;on=true;crouch=false;window.guns=m.guns;$('menu').style.display='none';$('pad').hidden=false;feed=''}
+else if(m.t=='start'){build(m);Object.values(units).forEach(u=>sc.remove(u));units={};my=null;on=true;crouch=false;won=false;$('menu').style.background='';window.guns=m.guns;$('menu').style.display='none';$('pad').hidden=false;feed=''}
 else if(m.t=='state'){st=m;ring.visible=true;ring.scale.set(m.zone,1,m.zone);
-for(const p of m.p){let u=units[p.id];if(!u){u=units[p.id]=fighter(p.id==me?'#0f9d9a':p.id<0?'#888':'#d64550');u.position.set(p.x,0,p.z)}u.userData=p;u.visible=p.h>0;
+for(const p of m.p){let u=units[p.id];if(!u){u=units[p.id]=fighter(p);u.position.set(p.x,0,p.z)}if(u.userData.h>p.h+1)u.flinch();u.userData=p;u.visible=p.h>0;
 if(p.id==me){if(!my||Math.hypot(p.x-pos.x,p.z-pos.z)>2)pos={x:p.x,z:p.z};my=p}}}
 else if(m.t=='taken'){if(loot[m.i])loot[m.i].visible=false}
 else if(m.t=='kill')feed=m.by+' eliminated '+m.who;
-else if(m.t=='shot'){const u=units[m.id];if(u){const f=add(new T.SphereGeometry(.12,8,6),'#fff23a',0,1.1,.85,u);setTimeout(()=>u.remove(f),60)}beep(m.id==me?300:150);if(m.hit==me)navigator.vibrate&&navigator.vibrate(40)}
-else if(m.t=='over'){on=false;ring.visible=false;$('pad').hidden=true;$('menu').style.display='flex';$('msg').textContent=(m.winner==me?'VICTORY! ':'Defeat. ')+'Eliminations: '+(my?my.k:0)}}
+else if(m.t=='shot'){const u=units[m.id];if(u)u.shoot();beep(m.id==me?300:150);if(m.hit==me)navigator.vibrate&&navigator.vibrate(40)}
+else if(m.t=='over'){on=false;ring.visible=false;won=m.winner==me;if(won)$('menu').style.background='#17204a55';const d=Hero.load();d.coins+=10+(my?my.k*20:0)+(won?50:0);Hero.save(d);$('pad').hidden=true;$('menu').style.display='flex';$('msg').textContent=(m.winner==me?'VICTORY! ':'Defeat. ')+'Eliminations: '+(my?my.k:0)}}
 let ac;function beep(f){if(!ac)return;const o=ac.createOscillator(),v=ac.createGain();o.type='square';o.frequency.value=f;v.gain.setValueAtTime(.05,ac.currentTime);v.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.09);o.connect(v);v.connect(ac.destination);o.start();o.stop(ac.currentTime+.1)}
 const begin=f=>{try{ac=ac||new AudioContext()}catch(e){}connect(f)};
 $('solo').onclick=()=>{solo=true;begin({t:'create'})};$('mk').onclick=()=>begin({t:'create'});$('join').onclick=()=>begin({t:'join',code:$('code').value});
@@ -58,11 +60,13 @@ $('c').onpointermove=e=>{turn(e);if(L&&e.pointerId==L.id){const k=v=>Math.max(-1
 $('c').onpointerup=$('c').onpointercancel=e=>{if(L&&e.pointerId==L.id){L=null;joy={x:0,y:0}}if(R&&e.pointerId==R.id)R=null};
 const wall=(x,z)=>Math.abs(x)>58||Math.abs(z)>58||houses.some(([a,b,w,d])=>Math.abs(x-a)<w/2+.5&&Math.abs(z-b)<d/2+.5);
 let last=0;function loop(n){const t=Math.min(.05,(n-last)/1000);last=n;
-if(on&&my){if(my.h>0){const sp=(crouch?3:7)*t,f=-joy.y,r=joy.x,s=Math.sin(yaw),c=Math.cos(yaw),x=pos.x+(s*f-c*r)*sp,z=pos.z+(c*f+s*r)*sp;if(!wall(x,pos.z))pos.x=x;if(!wall(pos.x,z))pos.z=z;
+if(on&&my){if(my.h>0){const sp=(crouch?3:Math.hypot(joy.x,joy.y)>.92?8.5:6)*t,f=-joy.y,r=joy.x,s=Math.sin(yaw),c=Math.cos(yaw),x=pos.x+(s*f-c*r)*sp,z=pos.z+(c*f+s*r)*sp;if(!wall(x,pos.z))pos.x=x;if(!wall(pos.x,z))pos.z=z;
 vy-=14*t;jy=Math.max(0,jy+vy*t);if(n-sent>66){sent=n;send({t:'move',x:pos.x,z:pos.z,a:yaw,c:crouch});if(firing)send({t:'fire'})}}
-for(const u of Object.values(units)){const p=u.userData,own=p.id==me;u.position.x+=((own?pos.x:p.x)-u.position.x)*(own?1:.25);u.position.z+=((own?pos.z:p.z)-u.position.z)*(own?1:.25);u.position.y=own?jy:0;u.rotation.y=own?yaw:p.a;u.scale.y=(own?crouch:p.c)?.7:1}
+for(const u of Object.values(units)){const p=u.userData,own=p.id==me;const ox=u.position.x,oz=u.position.z;u.position.x+=((own?pos.x:p.x)-u.position.x)*(own?1:.25);u.position.z+=((own?pos.z:p.z)-u.position.z)*(own?1:.25);u.position.y=own?jy:0;const dx=u.position.x-ox,dz=u.position.z-oz,v=Math.hypot(dx,dz)/(t||1),aim=own?firing:false,face=v>.5&&!aim?Math.atan2(dx,dz):own?yaw:p.a;
+let turnBy=face-u.rotation.y;u.rotation.y+=Math.atan2(Math.sin(turnBy),Math.cos(turnBy))*Math.min(1,t*14);
+u.anim(t,{speed:Math.min(v,9),air:own?jy:0,crouch:own?crouch:p.c,aim,reload:p.rl})}
 const s=Math.sin(yaw),c=Math.cos(yaw);let d=5;while(d>1.5&&wall(pos.x-s*d,pos.z-c*d))d-=.3;
 cam.position.set(pos.x-s*d-c*.8,2.8+jy,pos.z-c*d+s*.8);cam.lookAt(pos.x+s*6-c*.8,1.3+jy,pos.z+c*6+s*.8);
 $('info').textContent=`Alive ${st.alive} · Kills ${my.k} · ${st.time}s · Safe zone ${st.zone|0}m${Math.hypot(pos.x,pos.z)>st.zone?' · GET INSIDE!':''}\nHP ${my.h} · Armor ${my.armor} · ${guns[my.w]} ${my.rl?'reloading':my.ammo}\n+\n${my.h>0?feed:'You are out. Watching...'}`}else $('info').textContent='';
-ren.render(sc,cam);requestAnimationFrame(loop)}requestAnimationFrame(loop);
+if(won&&units[me]){const u=units[me];u.visible=true;u.position.y=0;u.anim(t,{win:true});cam.position.set(u.position.x+Math.sin(u.rotation.y)*4,1.8,u.position.z+Math.cos(u.rotation.y)*4);cam.lookAt(u.position.x,1.2,u.position.z)}ren.render(sc,cam);requestAnimationFrame(loop)}requestAnimationFrame(loop);
 </script></body></html>

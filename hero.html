@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Volt Wardrobe</title>
+<style>html,body{margin:0;height:100%;background:radial-gradient(#1d3566,#070a16);color:#fff;font:15px system-ui;overflow:hidden}body{display:flex;flex-direction:column}
+#view{flex:1;min-height:0;touch-action:none}canvas{width:100%;height:100%;display:block}header,#panel{padding:8px 12px;text-align:center}
+#panel{max-height:46%;overflow:auto}button,a{font:600 14px system-ui;border:2px solid #2fd8ff55;border-radius:10px;padding:8px 10px;margin:3px;background:#111a33;color:#fff;text-decoration:none}button.on{background:#2fd8ff;color:#06101f}b{color:#2fd8ff}</style></head><body>
+<header><b>VOLT</b> · Epic hero · <span id="coins"></span></header><div id="view"><canvas id="c"></canvas></div>
+<div id="panel"><div id="tabs"></div><div id="list"></div><div id="msg">Earn coins in Battle Royale</div><button id="sel">Select Character</button><a href="/br">Play</a><a href="/">Lobby</a></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script><script src="/hero.js"></script>
+<script>
+const $=i=>document.getElementById(i),data=Hero.load(),look={...data.look},ren=new THREE.WebGLRenderer({canvas:$('c'),antialias:true,alpha:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));
+const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,1,.1,20);cam.position.set(0,1.25,4.2);cam.lookAt(0,.95,0);
+sc.add(new THREE.HemisphereLight('#dfeaff','#223',1));const key=new THREE.DirectionalLight('#fff',.8);key.position.set(2,3,3);const rim=new THREE.DirectionalLight('#2fd8ff',.9);rim.position.set(-3,2,-2);sc.add(key,rim);
+const ring=new THREE.Mesh(new THREE.TorusGeometry(.65,.02,8,40),new THREE.MeshBasicMaterial({color:'#2fd8ff'}));ring.rotation.x=Math.PI/2;sc.add(ring);
+let hero,tab='outfit',spin=0,drag=null;
+function show(){if(hero)sc.remove(hero);hero=Hero.make(look);sc.add(hero);$('coins').textContent=data.coins+' coins';
+for(const[box,items]of[['tabs',Object.keys(Hero.ITEMS)],['list',Hero.ITEMS[tab]]]){$(box).innerHTML='';items.forEach((it,i)=>{const b=document.createElement('button');
+if(box=='tabs'){b.textContent=it;b.className=it==tab?'on':'';b.onclick=()=>{tab=it;show()}}
+else{const id=tab+i,have=!it[1]||data.own.includes(id);b.textContent=it[0]+' · '+it[3]+(have?'':' · 🔒 '+it[1]);b.className=look[tab]==i?'on':'';
+b.onclick=()=>{if(!have){if(data.coins<it[1])return $('msg').textContent='Not enough coins ('+it[1]+' needed)';if(!confirm('Buy '+it[0]+' for '+it[1]+' coins?'))return;data.coins-=it[1];data.own.push(id);Hero.save(data)}look[tab]=i;show()}}
+$(box).appendChild(b)})}}
+$('sel').onclick=()=>{data.look={...look};Hero.save(data);$('msg').textContent='Character selected'};
+$('c').onpointerdown=e=>drag=e.clientX;onpointerup=()=>drag=null;onpointermove=e=>{if(drag!==null){spin+=(e.clientX-drag)*.01;drag=e.clientX}};
+let last=0;function loop(n){const t=Math.min(.05,(n-last)/1000);last=n;const v=$('view');ren.setSize(v.clientWidth,v.clientHeight,false);cam.aspect=v.clientWidth/v.clientHeight;cam.updateProjectionMatrix();if(drag===null)spin+=t*.5;hero.rotation.y=spin;hero.anim(t);ren.render(sc,cam);requestAnimationFrame(loop)}
+show();requestAnimationFrame(loop);
+</script></body></html>

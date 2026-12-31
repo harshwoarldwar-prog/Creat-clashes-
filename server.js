@@ -1,6 +1,8 @@
 const http=require('http'),fs=require('fs'),{WebSocketServer}=require('ws');
-const srv=http.createServer((q,r)=>{r.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});fs.createReadStream(__dirname+'/index.html').pipe(r)});
-const wss=new WebSocketServer({server:srv,maxPayload:1024});
+const br=require('./battle-server');
+const srv=http.createServer((q,r)=>{const f={'/br':'br.html','/hero':'hero.html','/hero.js':'hero.js'}[q.url.split('?')[0]]||'index.html';r.writeHead(200,{'Content-Type':(f.endsWith('.js')?'text/javascript':'text/html')+'; charset=utf-8'});fs.createReadStream(__dirname+'/'+f).pipe(r)});
+const wss=new WebSocketServer({noServer:true,maxPayload:1024});
+srv.on('upgrade',(q,sock,head)=>{const w=q.url==='/br'?br:wss;w.handleUpgrade(q,sock,head,c=>w.emit('connection',c,q))});
 const M=['111111111111','100000000001','100200000001','100200003301','100000000001','100003300001','100003300001','100000000001','103300002001','100000002001','100000000001','111111111111'];
 const rooms=new Map(),SPAWN=[[[1.5,1.5],[2.5,1.5],[1.5,2.5],[3.5,1.5]],[[10.5,10.5],[9.5,10.5],[10.5,9.5],[8.5,10.5]]];
 const send=(ws,o)=>ws.readyState===1&&ws.send(JSON.stringify(o));
